@@ -1,0 +1,21 @@
+[tool.poetry]
+name = "weather-dashboard"
+version = "1.0.0"
+description = "Weather Dashboard API - FastAPI backend with MongoDB and WebSocket support"
+authors = ["Your Name <you@example.com>"]
+packages = [{ include = "app" }]
+
+[tool.poetry.dependencies]
+fastapi = { extras = ["standard"] }
+uvicorn = { extras = ["standard"] }
+motor = "*"
+pydantic = "*"
+pydantic-settings = "*"
+python-dotenv = "*"
+
+[tool.poetry.scripts]
+start = "uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+[build-system]
+requires = ["poetry-core>=1.6.0"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Dashboard - Debug Console</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            max-width: 900px;
+            width: 100%;
+            padding: 30px;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 25px;
+            font-size: 14px;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #dc3545;
+        }
+        
+        .status-indicator.connected {
+            background: #28a745;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .console {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border-radius: 8px;
+            padding: 20px;
+            height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        
+        .log-entry {
+            margin-bottom: 8px;
+            padding: 4px 0;
+        }
+        
+        .log-time {
+            color: #858585;
+            margin-right: 8px;
+        }
+        
+        .log-info { color: #4fc3f7; }
+        .log-success { color: #66bb6a; }
+        .log-error { color: #ef5350; }
+        .log-warning { color: #ffa726; }
+        
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        
+        .links {
+            margin-top: 25px;
+            padding-top: 25px;
+            border-top: 1px solid #e9ecef;
+            display: flex;
+            gap: 20px;
+        }
+        
+        .links a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        
+        .links a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌤️ Weather Dashboard - Debug Console</h1>
+        <p class="subtitle">WebSocket Event Logger</p>
+        
+        <div class="status">
+            <div class="status-indicator" id="statusIndicator"></div>
+            <span id="statusText">Disconnected</span>
+        </div>
+        
+        <div class="console" id="console">
+            <div class="log-entry log-info">
+                <span class="log-time">[SYSTEM]</span>
+                <span>Console initialized. Waiting for connection...</span>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn-primary" id="connectBtn" onclick="connectWebSocket()">Connect</button>
+            <button class="btn-danger" id="disconnectBtn" onclick="disconnectWebSocket()" disabled>Disconnect</button>
+            <button class="btn-secondary" onclick="clearConsole()">Clear Console</button>
+            <button class="btn-primary" onclick="sendPing()">Send Ping</button>
+        </div>
+        
+        <div class="links">
+            <a href="/docs" target="_blank">📚 API Documentation</a>
+            <a href="/redoc" target="_blank">📖 ReDoc</a>
+            <a href="/api/v1/health" target="_blank">❤️ Health Check</a>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        const console_el = document.getElementById('console');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        
+        function log(message, type = 'info') {
+            const time = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.innerHTML = `<span class="log-time">[${time}]</span><span>${message}</span>`;
+            console_el.appendChild(entry);
+            console_el.scrollTop = console_el.scrollHeight;
+            
+            // Also log to browser console
+            console.log(`[${time}] ${message}`);
+        }
+        
+        function updateStatus(connected) {
+            if (connected) {
+                statusIndicator.classList.add('connected');
+                statusText.textContent = 'Connected to WebSocket';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+            } else {
+                statusIndicator.classList.remove('connected');
+                statusText.textContent = 'Disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+            }
+        }
+        
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/api/v1/live/ws`;
+            
+            log(`Connecting to ${wsUrl}...`, 'info');
+            
+            try {
+                ws = new WebSocket(wsUrl);
+                
+                ws.onopen = function(event) {
+                    log('✅ WebSocket connection established', 'success');
+                    updateStatus(true);
+                };
+                
+                ws.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+                        log(`📨 Received: ${JSON.stringify(data, null, 2)}`, 'success');
+                        
+                        if (data.event_type === 'new_reading') {
+                            const reading = data.data;
+                            log(`🌡️  Sensor ${reading.sensor_id}: ${reading.temperature}°C, ${reading.humidity}% humidity`, 'info');
+                        }
+                    } catch (e) {
+                        log(`📨 Received: ${event.data}`, 'success');
+                    }
+                };
+                
+                ws.onerror = function(error) {
+                    log(`❌ WebSocket error occurred`, 'error');
+                    console.error('WebSocket error:', error);
+                };
+                
+                ws.onclose = function(event) {
+                    log(`🔌 WebSocket connection closed (Code: ${event.code})`, 'warning');
+                    updateStatus(false);
+                };
+                
+            } catch (error) {
+                log(`❌ Failed to connect: ${error.message}`, 'error');
+                console.error('Connection error:', error);
+            }
+        }
+        
+        function disconnectWebSocket() {
+            if (ws) {
+                log('Closing WebSocket connection...', 'warning');
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function sendPing() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send('ping');
+                log('📤 Sent: ping', 'info');
+            } else {
+                log('❌ Not connected. Cannot send ping.', 'error');
+            }
+        }
+        
+        function clearConsole() {
+            console_el.innerHTML = '<div class="log-entry log-info"><span class="log-time">[SYSTEM]</span><span>Console cleared</span></div>';
+        }
+        
+        // Auto-connect on page load
+        window.addEventListener('load', function() {
+            log('Page loaded. Click "Connect" to start WebSocket connection.', 'info');
+        });
+    </script>
+</body>
+</html>
